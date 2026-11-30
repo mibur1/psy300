@@ -34,7 +34,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       # ISLP hard-depends on torch, and the default wheel drags in ~4.6 GB of
       # CUDA packages that this book never uses. Installing the CPU-only build
