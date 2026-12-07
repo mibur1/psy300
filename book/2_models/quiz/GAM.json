@@ -47,6 +47,32 @@
         ]
     },
     {
+        "question": "Which of the following determine how flexible a GAM is? (Select all that apply)",
+        "type": "many_choice",
+        "answers": [
+            {
+                "answer": "The number of basis functions (or knots) per predictor",
+                "correct": true,
+                "feedback": "Correct! More basis functions allow more wiggly functions."
+            },
+            {
+                "answer": "The degree of the polynomial pieces of the splines",
+                "correct": true,
+                "feedback": "Correct! For example, quadratic or cubic pieces."
+            },
+            {
+                "answer": "A smoothing penalty",
+                "correct": true,
+                "feedback": "Correct! A stronger penalty shrinks the functions towards smoother curves."
+            },
+            {
+                "answer": "The size of the test set",
+                "correct": false,
+                "feedback": "Not quite. The test set is only used to evaluate the model, not to fit it."
+            }
+        ]
+    },
+    {
         "question": "A GAM has a much higher training R² than a linear regression, but a lower test R². What is the most likely explanation?",
         "type": "multiple_choice",
         "answers": [

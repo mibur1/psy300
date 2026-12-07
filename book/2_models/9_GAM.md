@@ -12,9 +12,11 @@ $$ y = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \dots + \beta_p x_p + \epsilon $$
 
 a GAM can be written as
 
-$$ y = \beta_0 + f_1(x_1) + f_2(x_2) + \dots + f_p(x_p) + \epsilon $$
+$$ y = \beta_0 + f_1(x_1) + f_2(x_2) + \dots + f_p(x_p) + \epsilon = \beta_0 + \sum_{j=1}^{p} f_j(x_j) + \epsilon $$
 
-Each fixed slope $\beta_j$ is replaced by a flexible function $f_j$, usually a spline as in the previous session. In the previous session, we used splines to predict $y$ from a single predictor $x$. GAMs combine several of these functions, one for each predictor.
+Each linear term $\beta_j x_j$ is replaced by a flexible function $f_j(x_j)$. In the previous session on flexible regression models, we used such functions to predict $y$ from a single predictor $x$. GAMs combine several of them, one for each predictor, and add up their contributions.
+
+The functions $f_j$ can be built from any of the basis functions you know from the previous session: usually splines, but also polynomials or step functions. Different predictors can use different functions, and some can simply stay linear. For a categorical predictor, $f_j$ is a separate constant for each level, which is exactly what dummy variables do.
 
 The model remains *additive*: the effects of the predictors are simply added up. This makes GAMs easy to interpret, because we can look at each function $f_j$ on its own, while the other predictors are held constant. The price is that a GAM does not model interactions between predictors, unless we add them explicitly.
 
@@ -76,7 +78,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-Most relationships look roughly linear, but we cannot rule out some curvature. Let's see whether a more flexible model helps.
+Most relationships look roughly linear (or are categorical), but we cannot rule out some curvature. Let's see whether a more flexible model helps.
 
 
 ## GAMs in Python
@@ -89,24 +91,24 @@ Our workflow will be the following:
 2. Create spline basis functions for the continuous features using B-splines
 3. Fit the GAM with the smooth terms, the categorical predictors, and an intercept
 
-We leave out `s1` (total cholesterol). It is almost completely determined by the other serum measurements: a linear regression of `s1` on `s2` to `s5` reaches an $R^2$ of 0.98. With flexible functions, such nearly redundant predictors can cancel each other out, and their estimated effects become huge and meaningless (just like the correlated predictors in the regularization session).
+We leave out `s1` (total cholesterol). It is almost completely determined by the other serum measurements: a linear regression of `s1` on `s2` to `s5` reaches an $R^2$ of 0.98. This makes sense, as total cholesterol is largely the sum of the other cholesterol measures. With flexible functions, such nearly redundant predictors can cancel each other out, and their estimated effects become huge and meaningless (just like the correlated predictors in the regularization session).
 
 ```{code-cell} ipython3
 import statsmodels.api as sm
 from statsmodels.gam.api import GLMGam, BSplines
 
-spline_features = ['age', 'bmi', 'bp', 's2', 's3', 's4', 's5', 's6']
+smooth_features = ['age', 'bmi', 'bp', 's2', 's3', 's4', 's5', 's6']
 categorical_features = ['sex']
 
 # Place the outer knots at the range of the full data, so that we can later also
 # predict test observations that lie outside the range of the training data
-knot_kwds = [dict(lower_bound=X[f].min(), upper_bound=X[f].max()) for f in spline_features]
+knot_kwds = [dict(lower_bound=X[f].min(), upper_bound=X[f].max()) for f in smooth_features]
 
 # Create smoother for continuous variables
 bs = BSplines(
-    X_train[spline_features],
-    df=[6]*len(spline_features), 
-    degree=[3]*len(spline_features),
+    X_train[smooth_features],
+    df=[6]*len(smooth_features), 
+    degree=[3]*len(smooth_features),
     knot_kwds=knot_kwds,
     constraints='center'  # center each smooth function around zero (see below)
 )
@@ -124,16 +126,16 @@ Remember: B-splines are a series of piecewise polynomial functions that are join
 
 For the B-splines we choose:
 
-- `df=[6]*len(spline_features)` -> 6 basis functions per feature
-- `degree=[3]*len(spline_features)` -> cubic splines (degree 3)
+- `df=[6]*len(smooth_features)` -> 6 basis functions per feature
+- `degree=[3]*len(smooth_features)` -> cubic splines (degree 3)
 - `constraints='center'` -> each smooth function has an average of zero over the data. Without such a constraint, we could shift any function up or down and the intercept down or up, without changing the predictions. The constraint removes one parameter, so each feature gets 5 coefficients (e.g. `bmi_s0` to `bmi_s4` in the summary)
 
-The `coef` column shows the estimated coefficients for the intercept, `sex`, and all spline basis functions. The coefficients of the individual basis functions are not interpreted directly. Instead, we look at the function they form together. Due to the additive structure of GAMs, we can plot the effect of each smooth term on its own, while all other predictors are held constant:
+The `coef` column shows the estimated coefficients for the intercept, `sex`, and all spline basis functions. `sex` is a categorical predictor, so its function is simply one constant per level, estimated as a normal regression coefficient. The coefficients of the individual basis functions are not interpreted directly. Instead, we look at the function they form together. Due to the additive structure of GAMs, we can plot the effect of each smooth term on its own, while all other predictors are held constant:
 
 ```{code-cell} ipython3
 fig, ax = plt.subplots(3, 3, figsize=(10, 9))
 
-for i, feature in enumerate(spline_features):
+for i, feature in enumerate(smooth_features):
     res.plot_partial(i, plot_se=True, cpr=True, include_constant=False, ax=ax.flat[i])
     ax.flat[i].set_title(f"Partial Effect: {feature}")
 
@@ -150,46 +152,106 @@ Because the functions are centered, a value of 0 means an average contribution t
 
 Disease progression clearly increases with `bmi` (slightly more steeply for high values) and with blood pressure (`bp`), and it decreases with `s3` (HDL, the "good" cholesterol). The other functions bend and wiggle a little, but their confidence intervals are wide, so these curves may mostly reflect noise.
 
-## Does the GAM predict better?
+## How flexible should a GAM be?
 
-The GAM is more flexible than a linear model, but it also has many more parameters: 42 instead of 10. To see whether this pays off, we compare it with a linear regression on the same features, using the test set. We also fit a second GAM with fewer basis functions (`df=4`):
+The GAM above is much more flexible than a linear model, and it also has many more parameters: 42 instead of 10. Several choices determine how flexible a GAM is:
+
+- the **number of basis functions** (or knots) per predictor (`df`)
+- the **degree** of the polynomial pieces (`degree`)
+- the **type of function** for each predictor: a spline, a polynomial, local regression, or simply a linear term
+- a **smoothing penalty**, which shrinks the functions towards smoother curves (the `alpha` argument of `GLMGam`)
+- whether **interactions** between predictors are added
+
+All of these are hyperparameters, so we choose them with cross-validation, just like the degree of a polynomial or the $\lambda$ of a Ridge model. Here, we use a 5-fold cross-validation on the training data to compare GAMs with different numbers of basis functions (4 is the smallest number for cubic splines) and a linear regression:
 
 ```{code-cell} ipython3
-import pandas as pd
+import numpy as np
+from sklearn.model_selection import KFold
 from sklearn.linear_model import LinearRegression
-from sklearn.metrics import r2_score
+from sklearn.metrics import mean_squared_error
 
-def fit_gam(df):
-    """Fit a GAM with the given df for all spline features and return the train and test R²."""
-    bs = BSplines(X_train[spline_features], df=[df]*len(spline_features),
-                  degree=[3]*len(spline_features), knot_kwds=knot_kwds, constraints='center')
-    res = GLMGam(y_train, exog=sm.add_constant(X_train[categorical_features]), smoother=bs).fit()
-    y_pred = res.predict(exog=sm.add_constant(X_test[categorical_features], has_constant="add"),
-                         exog_smooth=X_test[spline_features])
-    return r2_score(y_train, res.fittedvalues), r2_score(y_test, y_pred)
+def fit_gam(X_fit, y_fit, n_basis, family=None):
+    """Fit a GAM with n_basis basis functions for every smooth term."""
+    bs = BSplines(X_fit[smooth_features], df=[n_basis]*len(smooth_features), degree=[3]*len(smooth_features),
+                  knot_kwds=knot_kwds, constraints='center')
+    return GLMGam(y_fit, exog=sm.add_constant(X_fit[categorical_features]), smoother=bs, family=family).fit()
 
-features = spline_features + categorical_features
-lr = LinearRegression().fit(X_train[features], y_train)
+def predict_gam(res, X_new):
+    """Predict new observations with a fitted GAM."""
+    return res.predict(exog=sm.add_constant(X_new[categorical_features], has_constant="add"),
+                       exog_smooth=X_new[smooth_features])
 
-results = pd.DataFrame({
-    "Linear regression": [lr.score(X_train[features], y_train), lr.score(X_test[features], y_test)],
-    "GAM (df=4)": fit_gam(4),
-    "GAM (df=6)": fit_gam(6),
-}, index=["Train R²", "Test R²"])
+cv = KFold(n_splits=5, shuffle=True, random_state=42)
+features = smooth_features + categorical_features
+n_basis_values = [4, 5, 6, 7, 8]
+cv_mse = {n: [] for n in n_basis_values}
+cv_mse_linear = []
 
-results.round(3)
+for train_idx, val_idx in cv.split(X_train):
+    X_tr, X_val = X_train.iloc[train_idx], X_train.iloc[val_idx]
+    y_tr, y_val = y_train.iloc[train_idx], y_train.iloc[val_idx]
+
+    for n in n_basis_values:
+        res_cv = fit_gam(X_tr, y_tr, n)
+        cv_mse[n].append(mean_squared_error(y_val, predict_gam(res_cv, X_val)))
+
+    lr = LinearRegression().fit(X_tr[features], y_tr)
+    cv_mse_linear.append(mean_squared_error(y_val, lr.predict(X_val[features])))
+
+fig, ax = plt.subplots()
+ax.plot(n_basis_values, [np.mean(cv_mse[n]) for n in n_basis_values], marker="o", label="GAM")
+ax.axhline(np.mean(cv_mse_linear), color="gray", linestyle="--", label="Linear regression")
+ax.set(xlabel="Number of basis functions per predictor (df)", ylabel="Cross-validated MSE", xticks=n_basis_values)
+ax.legend();
 ```
 
-The GAM with `df=6` fits the training data best, but it performs worse than linear regression on the test set: with 42 parameters for 309 patients, it overfits. With fewer basis functions (`df=4`), the GAM performs about as well as linear regression. This fits the partial effects above: most relationships in this dataset are close to linear, so there is little to gain from more flexibility.
+The cross-validated error increases with every additional basis function, and the linear regression has the lowest error of all. For this dataset, the extra flexibility does not pay off. This fits the partial effects above: most relationships are close to linear, so a GAM mainly adds variance. GAMs are useful when the relationships are clearly non-linear. You will see such an example in the exercise, where wages first rise and then fall with age.
 
-In practice, we choose the flexibility of a GAM with cross-validation, just like the degree of a polynomial or the $\lambda$ of a Ridge model. Instead of changing `df`, `statsmodels` also allows a smoothing penalty (the `alpha` argument of `GLMGam`), which shrinks the spline functions towards smoother curves.
+## GAMs for classification
+
+Just like logistic regression, GAMs can also be used for a binary outcome. As an example, we predict whether a patient's disease progression is fast ($Y = 1$, above the median of the training data) or slow ($Y = 0$).
+
+The model predicts the probability of a fast progression, given the patient's predictor values $X = (x_1, \dots, x_p)$:
+
+$$ p(X) = P(Y = 1 \mid X) $$
+
+As in logistic regression, we do not model this probability directly, but its log-odds. The only difference is that the log-odds are now a sum of flexible functions instead of linear terms:
+
+$$ \log\left(\frac{p(X)}{1 - p(X)}\right) = \beta_0 + f_1(x_1) + f_2(x_2) + \dots + f_p(x_p) $$
+
+In `statsmodels`, we only need to set the `family` to `Binomial`:
+
+```{code-cell} ipython3
+from sklearn.linear_model import LogisticRegression
+
+# Binary outcome: disease progression above the median of the training data
+threshold = y_train.median()
+high_train = (y_train > threshold).astype(int)
+high_test = (y_test > threshold).astype(int)
+
+# Logistic GAM
+gam_logit = fit_gam(X_train, high_train, 4, family=sm.families.Binomial())
+prob_test = predict_gam(gam_logit, X_test)  # predicted probabilities
+print(f"Logistic GAM test accuracy:        {np.mean((prob_test > 0.5) == high_test):.3f}")
+
+# Logistic regression for comparison
+logreg = LogisticRegression().fit(X_train[features], high_train)
+print(f"Logistic regression test accuracy: {logreg.score(X_test[features], high_test):.3f}")
+
+# Partial effect of BMI on the log-odds
+fig, ax = plt.subplots()
+gam_logit.plot_partial(smooth_features.index('bmi'), plot_se=True, include_constant=False, ax=ax)
+ax.set(title="Partial effect of BMI", xlabel="bmi", ylabel="Effect on the log-odds");
+```
+
+Both models classify about 80% of the test patients correctly. The partial effects are interpreted as before, but on the log-odds scale: the higher the BMI, the higher the odds of a fast disease progression. For very high BMI values, the confidence band becomes wide, as there are only a few patients in this range.
 
 ## Summary
 
-- GAMs replace the linear terms of a regression model with flexible functions, usually splines. You do not have to assume a linear relationship for every predictor.
-- Thanks to their additive structure, GAMs stay interpretable: you can inspect each smooth effect with `.plot_partial()`, and the linear terms directly in the model summary.
-- `statsmodels` makes it easy to combine smooth terms (B-splines or cyclic cubic splines) with categorical or linear predictors.
-- More flexibility is not always better: as with all flexible models, check the performance on new data.
+- GAMs replace the linear terms of a regression model with flexible functions, usually splines. They can be used for continuous outcomes and, by modelling the log-odds, for classification.
+- **Pros:** Non-linear relationships are modelled automatically, so we do not have to try out transformations for each predictor by hand. The flexible functions can lead to more accurate predictions than a linear model. Thanks to the additive structure, we can still examine the effect of each predictor while the other predictors are held constant.
+- **Cons:** Like a linear model, a GAM is additive, so interactions between predictors are missed unless we add them manually. More flexible methods, such as the tree-based methods later in the course, find interactions automatically.
+- The flexibility of a GAM (number of basis functions, degree, smoothing penalty, ...) is chosen with cross-validation. More flexibility is not always better.
 
 ```{code-cell} ipython3
 :tags: [remove-input]

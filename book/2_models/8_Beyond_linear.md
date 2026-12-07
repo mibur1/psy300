@@ -19,7 +19,7 @@ In this chapter, we look at four families of methods that allow more flexible re
 - Polynomial regression
 - Step functions (piecewise constant regression)
 - Spline regression
-- Local regression
+- Locally weighted scatterplot smoothing
 
 Let's start by creating some example data. Imagine we have one predictor $x$ and a response $y$ generated as:
 
@@ -281,9 +281,9 @@ ax.legend();
 
 ---
 
-## Local Regression (LOWESS)
+## LOWESS
 
-Polynomial and spline regression describe the whole range of $x$ with one fixed set of basis functions and coefficients. Local regression takes a different view:
+Polynomial and spline regression describe the whole range of $x$ with one fixed set of basis functions and coefficients. LOWESS (locally weighted scatterplot smoothing) takes a different view:
 
 > Fit a **separate regression** in a neighbourhood around each target point, using only nearby observations (with weights).
 
@@ -305,7 +305,7 @@ Key parameters:
 * **Degree** of the local polynomial (often 1 or 2; the `lowess` function in `statsmodels` always fits local lines)
 
 
-`statsmodels` provides a convenient implementation of LOWESS (locally weighted scatterplot smoothing).
+`statsmodels` provides a convenient implementation of LOWESS .
 
 ```{code-cell} ipython3
 from statsmodels.nonparametric.smoothers_lowess import lowess
@@ -338,7 +338,7 @@ Local regression methods are very useful for **exploratory analysis**: they give
 
 ## Interactive: how much flexibility is too much?
 
-Each of the four methods has one setting that controls its flexibility: the polynomial degree, the number of steps, the spline degrees of freedom, and the LOWESS span. Below you can change this setting for each method and watch the fit respond. The reported errors come from a 70/30 train/test split, so you can also see *where* the extra flexibility stops paying off.
+Each of the four methods has parameters which coontrol their flexibility, such as  the polynomial degree, the number of steps, the spline degrees of freedom, or the LOWESS span. Below you can change this setting for each method and watch the fit respond. The reported errors come from a 70/30 train/test split, so you can also see *where* the extra flexibility stops paying off.
 
 ```{code-cell} ipython3
 :tags: [hide-input]
@@ -460,7 +460,7 @@ Each slider belongs to one method and goes from the least to the most flexible s
 | **Polynomial Regression**         | Powers of $x$ as predictors: $x, x^2, \dots, x^d$ | Controlled by degree $d$       | Simple to fit with OLS; interpretable | Oscillates at boundaries; global changes affect entire curve           |
 | **Step Functions**                | Constant values in intervals defined by knots     | Controlled by knots            | Simple and interpretable              | Discontinuous at knots; sensitive to knot placement                    |
 | **Spline Regression**             | Piecewise polynomials smoothly joined at knots    | Controlled by knots and degree | Smooth and flexible; mostly local     | Requires choosing knots; can overfit with many knots                   |
-| **Local Regression (LOWESS)**     | Weighted regression in neighborhood of each point | Controlled by span/fraction    | Data-driven; no global assumptions    | Computationally intensive; requires choosing span; harder to interpret |
+| **LOWESS**     | Weighted regression in neighborhood of each point | Controlled by span/fraction    | Data-driven; no global assumptions    | Computationally intensive; requires choosing span; harder to interpret |
 
 
 In the lecture, all methods except polynomial regression are considered local models. With step functions, only the information within each bin contributes to the fitted value in that region. Spline regression is also largely local, but neighbouring intervals are coupled through smoothness constraints at the knots, which introduces a limited amount of global structure.
